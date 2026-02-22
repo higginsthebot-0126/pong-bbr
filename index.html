@@ -10,14 +10,78 @@
   <main class="wrap">
     <header class="hud" aria-label="Score">
       <div class="score"><span id="scoreL">0</span> — <span id="scoreR">0</span></div>
-      <div class="hint" id="hint">W/S = gauche • ↑/↓ = droite • Espace = pause • Entrée = relancer</div>
+      <div class="hint" id="hint">W/S = gauche • ↑/↓ = droite • Espace = pause • Entrée = relancer • O = options</div>
     </header>
 
     <canvas id="game" width="960" height="540" aria-label="Pong canvas"></canvas>
 
+    <section class="panel" id="panel" aria-label="Options" hidden>
+      <div class="panel__top">
+        <div class="panel__title">Options</div>
+        <button class="btn" id="closePanel" type="button">Fermer</button>
+      </div>
+
+      <div class="grid">
+        <label class="field">
+          <span class="field__label">Mode</span>
+          <select id="mode">
+            <option value="two">2 joueurs (local)</option>
+            <option value="single">1 joueur (vs IA)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Difficulté IA</span>
+          <select id="difficulty">
+            <option value="easy">Facile</option>
+            <option value="normal" selected>Normal</option>
+            <option value="hard">Difficile</option>
+          </select>
+          <span class="field__hint">(utilisé seulement en 1 joueur)</span>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Score pour gagner</span>
+          <input id="winScore" type="number" min="1" max="99" step="1" value="9" />
+        </label>
+
+        <label class="field">
+          <span class="field__label">Vitesse balle</span>
+          <input id="ballSpeed" type="range" min="300" max="900" step="10" value="520" />
+          <span class="field__hint"><span id="ballSpeedVal">520</span></span>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Taille palettes</span>
+          <input id="paddleSize" type="range" min="70" max="170" step="5" value="110" />
+          <span class="field__hint"><span id="paddleSizeVal">110</span></span>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Vitesse palettes</span>
+          <input id="paddleSpeed" type="range" min="360" max="900" step="10" value="560" />
+          <span class="field__hint"><span id="paddleSpeedVal">560</span></span>
+        </label>
+
+        <div class="field">
+          <span class="field__label">Mobile / tactile</span>
+          <label class="toggle">
+            <input id="touch" type="checkbox" checked />
+            <span>Activer le glisser sur le canvas</span>
+          </label>
+          <span class="field__hint">Glisse ton doigt sur la moitié gauche/droite pour bouger la palette.</span>
+        </div>
+      </div>
+
+      <div class="panel__bottom">
+        <button class="btn btn--ghost" id="resetDefaults" type="button">Réinitialiser</button>
+        <button class="btn btn--primary" id="apply" type="button">Appliquer & relancer</button>
+      </div>
+    </section>
+
     <footer class="footer">
-      <span>Mode: 2 joueurs (local)</span>
-      <span>Premier à <strong>9</strong> gagne</span>
+      <span id="modeLabel">Mode: 2 joueurs (local)</span>
+      <span>Premier à <strong id="winScoreLabel">9</strong> gagne</span>
     </footer>
   </main>
 

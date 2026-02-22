@@ -1,10 +1,15 @@
 (() => {
   /**
-   * Pong (2 joueurs local) — Canvas
-   * - W/S : paddle gauche
-   * - ArrowUp/ArrowDown : paddle droite
-   * - Space : pause
-   * - Enter : relancer (quand un point est marqué ou partie finie)
+   * Pong — Canvas
+   * Clavier:
+   *  - W/S : paddle gauche
+   *  - ArrowUp/ArrowDown : paddle droite (en mode 2 joueurs)
+   *  - Space : pause
+   *  - Enter : servir / recommencer
+   *  - O : options
+   *
+   * Mobile/tactile:
+   *  - glisser sur la moitié gauche/droite du canvas pour déplacer la palette.
    */
 
   const canvas = document.getElementById('game');
@@ -14,10 +19,40 @@
   const scoreR = document.getElementById('scoreR');
   const hint = document.getElementById('hint');
 
+  const panel = document.getElementById('panel');
+  const closePanelBtn = document.getElementById('closePanel');
+  const applyBtn = document.getElementById('apply');
+  const resetBtn = document.getElementById('resetDefaults');
+
+  const modeEl = document.getElementById('mode');
+  const difficultyEl = document.getElementById('difficulty');
+  const winScoreEl = document.getElementById('winScore');
+  const ballSpeedEl = document.getElementById('ballSpeed');
+  const paddleSizeEl = document.getElementById('paddleSize');
+  const paddleSpeedEl = document.getElementById('paddleSpeed');
+  const touchEl = document.getElementById('touch');
+
+  const ballSpeedVal = document.getElementById('ballSpeedVal');
+  const paddleSizeVal = document.getElementById('paddleSizeVal');
+  const paddleSpeedVal = document.getElementById('paddleSpeedVal');
+
+  const modeLabel = document.getElementById('modeLabel');
+  const winScoreLabel = document.getElementById('winScoreLabel');
+
   const W = canvas.width;
   const H = canvas.height;
 
-  const WIN_SCORE = 9;
+  const DEFAULTS = {
+    mode: 'two', // two | single
+    difficulty: 'normal', // easy | normal | hard
+    winScore: 9,
+    ballSpeed: 520,
+    paddleSize: 110,
+    paddleSpeed: 560,
+    touch: true,
+  };
+
+  const settings = loadSettings();
 
   const state = {
     paused: false,
@@ -26,11 +61,18 @@
     lastTime: performance.now(),
     score: { l: 0, r: 0 },
     keys: new Set(),
+    serveDir: 1,
+
+    // touch tracking
+    pointer: {
+      leftId: null,
+      rightId: null,
+    },
   };
 
   const paddles = {
-    l: { x: 40, y: H/2, w: 14, h: 110, speed: 560 },
-    r: { x: W - 40, y: H/2, w: 14, h: 110, speed: 560 },
+    l: { x: 40, y: H/2, w: 14, h: settings.paddleSize, speed: settings.paddleSpeed },
+    r: { x: W - 40, y: H/2, w: 14, h: settings.paddleSize, speed: settings.paddleSpeed },
   };
 
   const ball = {
@@ -39,24 +81,83 @@
     r: 9,
     vx: 0,
     vy: 0,
-    speed: 520,
-    maxSpeed: 920,
+    speed: settings.ballSpeed,
+    maxSpeed: 980,
   };
 
   function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
 
-  function resetRound(direction /* -1 left serve -> ball goes right? */){
+  function loadSettings(){
+    try {
+      const raw = localStorage.getItem('pong_bbr_settings');
+      if (!raw) return { ...DEFAULTS };
+      const parsed = JSON.parse(raw);
+      return { ...DEFAULTS, ...parsed };
+    } catch {
+      return { ...DEFAULTS };
+    }
+  }
+
+  function saveSettings(){
+    localStorage.setItem('pong_bbr_settings', JSON.stringify(settings));
+  }
+
+  function applySettingsToGame(){
+    paddles.l.h = settings.paddleSize;
+    paddles.r.h = settings.paddleSize;
+    paddles.l.speed = settings.paddleSpeed;
+    paddles.r.speed = settings.paddleSpeed;
+    ball.speed = settings.ballSpeed;
+
+    winScoreLabel.textContent = String(settings.winScore);
+    modeLabel.textContent = settings.mode === 'single'
+      ? `Mode: 1 joueur (IA: ${labelDifficulty(settings.difficulty)})`
+      : 'Mode: 2 joueurs (local)';
+  }
+
+  function syncUIFromSettings(){
+    modeEl.value = settings.mode;
+    difficultyEl.value = settings.difficulty;
+    winScoreEl.value = String(settings.winScore);
+    ballSpeedEl.value = String(settings.ballSpeed);
+    paddleSizeEl.value = String(settings.paddleSize);
+    paddleSpeedEl.value = String(settings.paddleSpeed);
+    touchEl.checked = !!settings.touch;
+
+    ballSpeedVal.textContent = String(settings.ballSpeed);
+    paddleSizeVal.textContent = String(settings.paddleSize);
+    paddleSpeedVal.textContent = String(settings.paddleSpeed);
+  }
+
+  function labelDifficulty(d){
+    if (d === 'easy') return 'Facile';
+    if (d === 'hard') return 'Difficile';
+    return 'Normal';
+  }
+
+  function openPanel(){
+    panel.hidden = false;
+    hint.textContent = 'Options ouvertes — Appliquer pour relancer';
+  }
+
+  function closePanel(){
+    panel.hidden = true;
+    hint.textContent = settings.mode === 'single'
+      ? 'W/S = gauche • Entrée = servir • Espace = pause • O = options'
+      : 'W/S = gauche • ↑/↓ = droite • Entrée = servir • Espace = pause • O = options';
+  }
+
+  function resetRound(direction){
     state.awaitingServe = true;
     ball.x = W/2;
     ball.y = H/2;
     ball.vx = 0;
     ball.vy = 0;
 
-    // recentre les paddles
     paddles.l.y = H/2;
     paddles.r.y = H/2;
 
-    state.serveDir = direction; // -1 => vers gauche, +1 => vers droite
+    state.serveDir = direction;
     hint.textContent = state.gameOver
       ? 'Partie terminée — Entrée pour recommencer'
       : 'Point marqué — Entrée pour servir';
@@ -68,11 +169,12 @@
 
     const angle = (Math.random() * 0.8 - 0.4); // ~[-0.4, 0.4] rad
     const dir = state.serveDir ?? (Math.random() < 0.5 ? -1 : 1);
-    ball.speed = 520;
+
+    ball.speed = settings.ballSpeed;
     ball.vx = Math.cos(angle) * ball.speed * dir;
     ball.vy = Math.sin(angle) * ball.speed;
 
-    hint.textContent = 'W/S = gauche • ↑/↓ = droite • Espace = pause';
+    closePanel();
   }
 
   function setScore(){
@@ -87,7 +189,7 @@
     state.paused = false;
     setScore();
     resetRound(Math.random() < 0.5 ? -1 : 1);
-    hint.textContent = 'Entrée pour démarrer • W/S = gauche • ↑/↓ = droite • Espace = pause';
+    hint.textContent = 'Entrée pour démarrer • Espace = pause • O = options';
   }
 
   function paddleRect(p){
@@ -108,14 +210,11 @@
   }
 
   function reflectFromPaddle(p){
-    // Influence de l'endroit où la balle touche la palette
-    const rel = (ball.y - p.y) / (p.h/2); // [-1, 1]
+    const rel = (ball.y - p.y) / (p.h/2);
     const relClamped = clamp(rel, -1, 1);
 
-    // Augmente un peu la vitesse
-    ball.speed = clamp(ball.speed * 1.04, 520, ball.maxSpeed);
+    ball.speed = clamp(ball.speed * 1.04, settings.ballSpeed, ball.maxSpeed);
 
-    // Angle de rebond (max ~50°)
     const maxAngle = 0.87;
     const angle = relClamped * maxAngle;
 
@@ -123,7 +222,7 @@
     ball.vx = Math.cos(angle) * ball.speed * dir;
     ball.vy = Math.sin(angle) * ball.speed;
 
-    // Petit bonus si la palette bouge (effet "spin")
+    // Spin via input
     const movingUp = (p === paddles.l)
       ? state.keys.has('KeyW')
       : state.keys.has('ArrowUp');
@@ -135,17 +234,69 @@
     if (movingDown) ball.vy += 40;
   }
 
+  function aiTargetY(){
+    // Prédit grossièrement l'intersection avec la ligne de la palette droite.
+    // Ajoute une petite erreur dépendant de la difficulté.
+
+    const rX = paddles.r.x;
+    if (ball.vx <= 0) return H/2; // quand la balle s'éloigne, recentre
+
+    const timeToReach = (rX - ball.x) / ball.vx;
+    let predictedY = ball.y + ball.vy * timeToReach;
+
+    // rebonds murs haut/bas (miroir)
+    const top = 8 + ball.r;
+    const bottom = H - 8 - ball.r;
+    const span = bottom - top;
+
+    // normalise
+    let y = predictedY - top;
+    // reflection trick for multiple bounces
+    const period = 2 * span;
+    y = ((y % period) + period) % period;
+    if (y > span) y = period - y;
+    predictedY = top + y;
+
+    // erreur
+    let err = 0;
+    if (settings.difficulty === 'easy') err = 36;
+    else if (settings.difficulty === 'normal') err = 20;
+    else err = 10;
+
+    // bruit stable-ish
+    const noise = (Math.sin(performance.now() / 180) + Math.sin(performance.now() / 260)) * 0.5;
+    predictedY += noise * err;
+
+    return clamp(predictedY, paddles.r.h/2 + 8, H - paddles.r.h/2 - 8);
+  }
+
+  function aiSpeed(){
+    if (settings.difficulty === 'easy') return settings.paddleSpeed * 0.62;
+    if (settings.difficulty === 'hard') return settings.paddleSpeed * 1.05;
+    return settings.paddleSpeed * 0.82;
+  }
+
   function update(dt){
     if (state.paused || state.awaitingServe || state.gameOver) return;
 
-    // paddles
     const l = paddles.l;
     const r = paddles.r;
 
+    // gauche: clavier toujours actif
     if (state.keys.has('KeyW')) l.y -= l.speed * dt;
     if (state.keys.has('KeyS')) l.y += l.speed * dt;
-    if (state.keys.has('ArrowUp')) r.y -= r.speed * dt;
-    if (state.keys.has('ArrowDown')) r.y += r.speed * dt;
+
+    // droite: clavier si 2 joueurs
+    if (settings.mode === 'two'){
+      if (state.keys.has('ArrowUp')) r.y -= r.speed * dt;
+      if (state.keys.has('ArrowDown')) r.y += r.speed * dt;
+    } else {
+      // IA
+      const target = aiTargetY();
+      const diff = target - r.y;
+      const maxMove = aiSpeed() * dt;
+      r.y += clamp(diff, -maxMove, maxMove);
+    }
 
     l.y = clamp(l.y, l.h/2 + 8, H - l.h/2 - 8);
     r.y = clamp(r.y, r.h/2 + 8, H - r.h/2 - 8);
@@ -169,7 +320,6 @@
     const rr = paddleRect(r);
 
     if (ball.vx < 0 && circleRectCollision(ball.x, ball.y, ball.r, rl)){
-      // replacer pour éviter de rester "dans" la palette
       ball.x = rl.right + ball.r + 0.5;
       reflectFromPaddle(l);
     }
@@ -183,18 +333,18 @@
     if (ball.x + ball.r < 0){
       state.score.r += 1;
       setScore();
-      if (state.score.r >= WIN_SCORE){
+      if (state.score.r >= settings.winScore){
         state.gameOver = true;
         hint.textContent = 'Victoire DROITE — Entrée pour recommencer';
         return;
       }
-      resetRound(-1); // vers gauche pour servir? (donne un avantage au perdant)
+      resetRound(-1);
       state.serveDir = -1;
     }
     if (ball.x - ball.r > W){
       state.score.l += 1;
       setScore();
-      if (state.score.l >= WIN_SCORE){
+      if (state.score.l >= settings.winScore){
         state.gameOver = true;
         hint.textContent = 'Victoire GAUCHE — Entrée pour recommencer';
         return;
@@ -205,7 +355,6 @@
   }
 
   function draw(){
-    // fond transparent (le canvas a déjà un fond CSS)
     ctx.clearRect(0, 0, W, H);
 
     // cadre
@@ -292,7 +441,52 @@
     requestAnimationFrame(loop);
   }
 
+  // --- UI bindings
+  function updateSliderLabels(){
+    ballSpeedVal.textContent = String(ballSpeedEl.value);
+    paddleSizeVal.textContent = String(paddleSizeEl.value);
+    paddleSpeedVal.textContent = String(paddleSpeedEl.value);
+  }
+
+  ballSpeedEl.addEventListener('input', updateSliderLabels);
+  paddleSizeEl.addEventListener('input', updateSliderLabels);
+  paddleSpeedEl.addEventListener('input', updateSliderLabels);
+
+  closePanelBtn.addEventListener('click', closePanel);
+
+  applyBtn.addEventListener('click', () => {
+    settings.mode = modeEl.value;
+    settings.difficulty = difficultyEl.value;
+    settings.winScore = clamp(parseInt(winScoreEl.value || '9', 10), 1, 99);
+    settings.ballSpeed = clamp(parseInt(ballSpeedEl.value, 10), 300, 900);
+    settings.paddleSize = clamp(parseInt(paddleSizeEl.value, 10), 70, 170);
+    settings.paddleSpeed = clamp(parseInt(paddleSpeedEl.value, 10), 360, 900);
+    settings.touch = !!touchEl.checked;
+
+    saveSettings();
+    applySettingsToGame();
+    newGame();
+    closePanel();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    Object.assign(settings, DEFAULTS);
+    saveSettings();
+    syncUIFromSettings();
+    applySettingsToGame();
+    newGame();
+    closePanel();
+  });
+
+  // --- input: keyboard
   window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyO'){
+      e.preventDefault();
+      if (panel.hidden) openPanel();
+      else closePanel();
+      return;
+    }
+
     if (e.code === 'Space'){
       e.preventDefault();
       if (!state.gameOver && !state.awaitingServe){
@@ -300,6 +494,7 @@
       }
       return;
     }
+
     if (e.code === 'Enter'){
       e.preventDefault();
       if (state.gameOver){
@@ -317,7 +512,61 @@
     state.keys.delete(e.code);
   });
 
+  // --- input: touch/pointer on canvas
+  function canvasToGameY(clientY){
+    const rect = canvas.getBoundingClientRect();
+    const y = (clientY - rect.top) / rect.height * H;
+    return clamp(y, 8, H - 8);
+  }
+
+  function pointerSide(clientX){
+    const rect = canvas.getBoundingClientRect();
+    const x = (clientX - rect.left) / rect.width;
+    return x < 0.5 ? 'left' : 'right';
+  }
+
+  function handlePointerMove(side, y){
+    if (!settings.touch) return;
+    if (side === 'left'){
+      paddles.l.y = clamp(y, paddles.l.h/2 + 8, H - paddles.l.h/2 - 8);
+    } else {
+      if (settings.mode === 'two'){
+        paddles.r.y = clamp(y, paddles.r.h/2 + 8, H - paddles.r.h/2 - 8);
+      }
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!settings.touch) return;
+    canvas.setPointerCapture(e.pointerId);
+    const side = pointerSide(e.clientX);
+    const y = canvasToGameY(e.clientY);
+
+    if (side === 'left') state.pointer.leftId = e.pointerId;
+    else state.pointer.rightId = e.pointerId;
+
+    handlePointerMove(side, y);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!settings.touch) return;
+    const y = canvasToGameY(e.clientY);
+
+    if (state.pointer.leftId === e.pointerId) handlePointerMove('left', y);
+    if (state.pointer.rightId === e.pointerId) handlePointerMove('right', y);
+  });
+
+  function releasePointer(id){
+    if (state.pointer.leftId === id) state.pointer.leftId = null;
+    if (state.pointer.rightId === id) state.pointer.rightId = null;
+  }
+
+  canvas.addEventListener('pointerup', (e) => releasePointer(e.pointerId));
+  canvas.addEventListener('pointercancel', (e) => releasePointer(e.pointerId));
+
   // Kickoff
+  syncUIFromSettings();
+  applySettingsToGame();
   newGame();
   requestAnimationFrame(loop);
 })();
