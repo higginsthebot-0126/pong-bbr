@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pong — Bleu Blanc Rouge</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="wrap">
+    <header class="hud" aria-label="Score">
+      <div class="score"><span id="scoreL">0</span> — <span id="scoreR">0</span></div>
+      <div class="hint" id="hint">W/S = gauche • ↑/↓ = droite • Espace = pause • Entrée = relancer</div>
+    </header>
+
+    <canvas id="game" width="960" height="540" aria-label="Pong canvas"></canvas>
+
+    <footer class="footer">
+      <span>Mode: 2 joueurs (local)</span>
+      <span>Premier à <strong>9</strong> gagne</span>
+    </footer>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
